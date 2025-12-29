@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat Genesys - CPN</title>
+
+  <script type="text/javascript">
+    // Función para obtener parámetros de la URL
+    function getParameterByName(name, url = window.location.href) {
+      name = name.replace(/[\[\]]/g, '\\$&');
+      var regex = new RegExp('[?&]' + name + '(=([^&#]*)|&|#|$)'),
+          results = regex.exec(url);
+      if (!results) return null;
+      if (!results[2]) return '';
+      return decodeURIComponent(results[2].replace(/\+/g, ' '));
+    }
+
+    // Capturar datos de los parámetros URL
+    var userData = {
+      name: getParameterByName('name') || '',
+      lastName: getParameterByName('lastName') || '',
+      email: getParameterByName('email') || '',
+      phone: getParameterByName('phone') || '',
+      identification: getParameterByName('identification') || '',
+      reason: getParameterByName('reason') || ''
+    };
+
+    // CONFIGURACIÓN PREVIA - Antes de cargar Genesys
+    window.genesysSettings = {
+      environment: 'prod',
+      deploymentId: '3252860e-1a40-4a20-9c76-90a666d7c7fa',
+      
+      // Configuración de la interfaz
+      messenger: {
+        launcher: {
+          enabled: true,
+          type: 'default'
+        },
+        position: 'br', // bottom-right
+        overlay: false,
+        autoOpen: true // Abrir automáticamente
+      }
+    };
+  </script>
+
+  <!-- Genesys Messenger Script -->
+  <script type="text/javascript">
+    (function (g, e, n, es, ys) {
+      g['_genesysJs'] = e;
+      g[e] = g[e] || function () { (g[e].q = g[e].q || []).push(arguments) };
+      g[e].t = 1 * new Date();
+      g[e].c = es;
+      ys = document.createElement('script');
+      ys.async = 1;
+      ys.src = n;
+      ys.charset = 'utf-8';
+      document.head.appendChild(ys);
+    })(window, 'Genesys', 'https://apps.mypurecloud.com/genesys-bootstrap/genesys.min.js', 
+      window.genesysSettings // Usar la configuración previa
+    );
+  </script>
+</head>
+<body>
+
+  <script>
+    let messengerReady = false;
+    let datosEnviados = false;
+
+    // Cuando Messenger esté listo
+    Genesys('subscribe', 'Messenger.ready', () => {
+      messengerReady = true;
+      console.log('Messenger ready');
+
+      // Enviar datos del usuario SOLO UNA VEZ
+      if (!datosEnviados) {
+        enviarDatosUsuario();
+        datosEnviados = true;
+      }
+    });
+
+    function enviarDatosUsuario() {
+      const nombreCompleto = `${userData.name} ${userData.lastName}`.trim();
+
+      // Validar que hay datos para enviar
+      if (!nombreCompleto && !userData.email) {
+        console.log('No hay datos de usuario para enviar');
+        return;
+      }
+
+      Genesys("command", "Database.set", {
+        messaging: {
+          customer: { 
+            name: nombreCompleto || 'Usuario',
+            email: userData.email || undefined,
+            phone: userData.phone || undefined
+          },
+          customAttributes: {
+            name: nombreCompleto,
+            nombre: userData.name,
+            apellido: userData.lastName,
+            correo: userData.email,
+            telefono: userData.phone,
+            cedula: userData.identification,
+            motivo: userData.reason,
+            cola: "Chat Movil" // Cambiar a "Chat Web" según necesites
+          }
+        }
+      });
+
+      console.log('Datos de usuario enviados:', {
+        name: nombreCompleto,
+        email: userData.email,
+        customAttributes: userData
+      });
+    }
+
+    // Evento cuando se abre el Messenger
+    Genesys('subscribe', 'Messenger.opened', () => {
+      console.log('Chat abierto');
+    });
+
+    // Evento cuando se cierra el Messenger
+    Genesys('subscribe', 'Messenger.closed', () => {
+      console.log('Chat cerrado');
+    });
+
+    // Evento cuando inicia una conversación
+    Genesys('subscribe', 'MessagingService.conversationStarted', (e) => {
+      console.log('Conversación iniciada', e);
+    });
+
+    // Evento cuando termina una conversación
+    Genesys('subscribe', 'MessagingService.conversationDisconnected', (e) => {
+      console.log('Conversación finalizada', e);
+    });
+
+  </script>
+
+</body>
+</html>
